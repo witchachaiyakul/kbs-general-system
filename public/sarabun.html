@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d233a">
+    <title>ระบบงานสารบรรณ - โรงเรียนกาญจนาภิเษกวิทยาลัย กระบี่</title>
+
+    <!-- Bootstrap 5, Bootstrap Icons, Google Fonts Sarabun -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <!-- Custom Main CSS -->
+    <link rel="stylesheet" href="./css/main.css">
+    <script type="module" src="./js/auth-guard.js"></script>
+  </head>
+  <body class="bg-light">
+
+    <!-- Navbar มาตรฐาน -->
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm mb-4" style="background-color: var(--navy-dark, #0d233a); border-bottom: 2px solid var(--gold-accent, #ffc107);">
+      <div class="container-fluid d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center">
+          <span class="navbar-brand mb-0 h1 text-white me-2">
+            <i class="bi bi-folder2-open me-2" style="color: var(--gold-accent, #ffc107);"></i>ระบบงานสารบรรณ
+          </span>
+        </div>
+
+        <!-- โปรไฟล์ผู้ใช้งาน -->
+        <div class="d-flex align-items-center text-white" id="userHeaderProfile">
+          <img id="headerUserImg" src="https://cdn-icons-png.flaticon.com/512/149/149071.png" alt="Profile" class="rounded-circle me-2" style="width: 38px; height: 38px; object-fit: cover; border: 2px solid var(--gold-accent, #ffc107);">
+          <div class="me-3 text-end">
+            <div class="fw-bold small" id="headerUserName">Loading...</div>
+            <small class="text-white-50 d-block" style="font-size: 11px;" id="headerUserPosition">ตำแหน่ง: -</small>
+            <span class="badge bg-info text-dark" style="font-size: 10px;" id="headerUserRole">Role: -</span>
+          </div>
+          <a href="index.html" class="btn btn-outline-light btn-sm rounded-3">
+            <i class="bi bi-house-door me-1"></i> หน้าหลัก
+          </a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container-fluid px-3 px-md-4 pb-5">
+
+      <!-- การ์ดสรุปสถิติหนังสือเข้า-ออก -->
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+            <div class="card-body py-3">
+              <div class="text-muted small">ทะเบียนหนังสือเข้าทั้งหมด</div>
+              <div class="fs-4 fw-bold text-primary" id="stat-in-total">0</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning">
+            <div class="card-body py-3">
+              <div class="text-muted small">หนังสือเข้า (รอแทงเรื่อง)</div>
+              <div class="fs-4 fw-bold text-warning" id="stat-in-pending">0</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+            <div class="card-body py-3">
+              <div class="text-muted small">ทะเบียนหนังสือออกทั้งหมด</div>
+              <div class="fs-4 fw-bold text-success" id="stat-out-total">0</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+            <div class="card-body py-3">
+              <div class="text-muted small">หนังสือที่แทงถึงฉัน</div>
+              <div class="fs-4 fw-bold text-info" id="stat-my-assigned">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- แท็บสลับทะเบียนหนังสือเข้า / ทะเบียนหนังสือออก -->
+      <ul class="nav nav-pills mb-3 gap-2" id="sarabunTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active fw-bold px-4" id="tab-incoming" data-bs-toggle="pill" data-bs-target="#pane-incoming" type="button" role="tab">
+            <i class="bi bi-box-arrow-in-down me-1"></i> ทะเบียนหนังสือเข้า
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link fw-bold px-4" id="tab-outgoing" data-bs-toggle="pill" data-bs-target="#pane-outgoing" type="button" role="tab">
+            <i class="bi bi-box-arrow-up me-1"></i> ทะเบียนหนังสือออก
+          </button>
+        </li>
+      </ul>
+
+      <div class="tab-content">
+        <!-- ================================================================== -->
+        <!-- แท็บ 1: ทะเบียนหนังสือเข้า -->
+        <!-- ================================================================== -->
+        <div class="tab-pane fade show active" id="pane-incoming" role="tabpanel">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <div class="row g-2 align-items-center">
+                <div class="col-12 col-lg-3">
+                  <h5 class="mb-0 fw-bold text-primary">
+                    <i class="bi bi-journal-arrow-down me-2"></i>ทะเบียนหนังสือรับ (เข้า)
+                  </h5>
+                </div>
+                <div class="col-12 col-md-4 col-lg-3">
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                    <input type="text" id="searchIncoming" class="form-control" placeholder="ค้นหาเลขรับ, ที่หนังสือ, เรื่อง, จาก...">
+                  </div>
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                  <input type="date" id="dateFilterIncoming" class="form-control form-control-sm" title="กรองตามวันที่ลงรับ">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                  <select id="statusFilterIncoming" class="form-select form-select-sm">
+                    <option value="all">ทุกสถานะ</option>
+                    <option value="pending">🟡 รอแทงหนังสือ</option>
+                    <option value="assigned">🔵 แทงเรื่องแล้ว</option>
+                    <option value="completed">🟢 ดำเนินการเสร็จสิ้น</option>
+                    <option value="mine">📌 เฉพาะที่แทงถึงฉัน</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-2 col-lg-2 text-end">
+                  <button type="button" class="btn btn-primary btn-sm w-100 fw-bold" onclick="openNewDocModal('IN')">
+                    <i class="bi bi-plus-circle me-1"></i> ออกเลขรับ (เข้า)
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light small">
+                    <tr>
+                      <th style="width: 11%;">เลขทะเบียนรับ</th>
+                      <th style="width: 10%;">วันที่รับ</th>
+                      <th style="width: 14%;">ที่หนังสือ / ลงวันที่</th>
+                      <th style="width: 15%;">จากหน่วยงาน</th>
+                      <th style="width: 22%;">เรื่อง</th>
+                      <th style="width: 14%;">ผู้รับผิดชอบ (แทงเรื่อง)</th>
+                      <th style="width: 7%;">สถานะ</th>
+                      <th style="width: 7%;" class="text-center">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="incomingTableBody">
+                    <tr>
+                      <td colspan="8" class="text-center text-muted py-5">
+                        <div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังโหลดทะเบียนหนังสือเข้า...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================================================================== -->
+        <!-- แท็บ 2: ทะเบียนหนังสือออก -->
+        <!-- ================================================================== -->
+        <div class="tab-pane fade" id="pane-outgoing" role="tabpanel">
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <div class="row g-2 align-items-center">
+                <div class="col-12 col-lg-3">
+                  <h5 class="mb-0 fw-bold text-success">
+                    <i class="bi bi-journal-arrow-up me-2"></i>ทะเบียนหนังสือส่ง (ออก)
+                  </h5>
+                </div>
+                <div class="col-12 col-md-4 col-lg-3">
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                    <input type="text" id="searchOutgoing" class="form-control" placeholder="ค้นหาเลขที่ออก, เรื่อง, ถึง...">
+                  </div>
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                  <input type="date" id="dateFilterOutgoing" class="form-control form-control-sm" title="กรองตามวันที่ออกหนังสือ">
+                </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                  <select id="statusFilterOutgoing" class="form-select form-select-sm">
+                    <option value="all">ทุกสถานะ</option>
+                    <option value="pending">🟡 รอส่ง / ดำเนินการ</option>
+                    <option value="assigned">🔵 มอบหมายผู้รับผิดชอบ</option>
+                    <option value="completed">🟢 ส่งออกเรียบร้อย</option>
+                    <option value="mine">📌 เฉพาะงานของฉัน</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-2 col-lg-2 text-end">
+                  <button type="button" class="btn btn-success btn-sm w-100 fw-bold" onclick="openNewDocModal('OUT')">
+                    <i class="bi bi-plus-circle me-1"></i> ออกเลขหนังสือออก
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light small">
+                    <tr>
+                      <th style="width: 14%;">เลขที่หนังสือออก</th>
+                      <th style="width: 10%;">ลงวันที่</th>
+                      <th style="width: 16%;">ถึงหน่วยงาน / ผู้รับ</th>
+                      <th style="width: 24%;">เรื่อง</th>
+                      <th style="width: 10%;">ชั้นความเร็ว</th>
+                      <th style="width: 13%;">ผู้รับผิดชอบ</th>
+                      <th style="width: 6%;">สถานะ</th>
+                      <th style="width: 7%;" class="text-center">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="outgoingTableBody">
+                    <tr>
+                      <td colspan="8" class="text-center text-muted py-5">
+                        <div class="spinner-border spinner-border-sm text-success me-2"></div>กำลังโหลดทะเบียนหนังสือออก...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ====================================================================== -->
+    <!-- Modal 1: ลงทะเบียนหนังสือเข้า / ออกเลขหนังสือออก ตามวันที่ -->
+    <!-- ====================================================================== -->
+    <div class="modal fade" id="newDocModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+          <div class="modal-header text-white" id="newDocModalHeader" style="background-color: var(--navy-dark, #0d233a);">
+            <h5 class="modal-title fw-bold" id="newDocModalTitle">
+              <i class="bi bi-file-earmark-plus me-2 text-warning"></i>ลงทะเบียนหนังสือ
+            </h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <form id="newDocForm">
+            <div class="modal-body">
+              <input type="hidden" id="docDirection" value="IN">
+
+              <div class="alert alert-info py-2 px-3 small mb-3">
+                <i class="bi bi-info-circle-fill me-1"></i>
+                ระบบจะ <strong>ออกเลขทะเบียนอัตโนมัติตามปี พ.ศ. ของวันที่เอกสารที่ระบุ</strong> ทันทีที่กดบันทึก
+              </div>
+
+              <div class="row g-3">
+                <!-- วันที่ลงรับ / วันที่ออกหนังสือ (ใช้คำนวณปี พ.ศ. และเรียงลำดับตามวันที่) -->
+                <div class="col-md-4">
+                  <label for="docDateInput" class="form-label fw-bold" id="lblDocDate">
+                    วันที่ลงรับหนังสือ <span class="text-danger">*</span>
+                  </label>
+                  <input type="date" id="docDateInput" class="form-control" required>
+                </div>
+
+                <!-- ชั้นความเร็ว -->
+                <div class="col-md-4">
+                  <label for="docUrgencyInput" class="form-label fw-bold">ชั้นความเร็ว</label>
+                  <select id="docUrgencyInput" class="form-select">
+                    <option value="ปกติ">ปกติ</option>
+                    <option value="ด่วน">ด่วน</option>
+                    <option value="ด่วนมาก">ด่วนมาก</option>
+                    <option value="ด่วนที่สุด">ด่วนที่สุด</option>
+                  </select>
+                </div>
+
+                <!-- ช่องเฉพาะหนังสือเข้า: เลขที่หนังสือต้นเรื่อง -->
+                <div class="col-md-4" id="groupRefNo">
+                  <label for="docRefNoInput" class="form-label fw-bold">เลขที่หนังสือต้นเรื่อง</label>
+                  <input type="text" id="docRefNoInput" class="form-control" placeholder="เช่น ศธ 04237/ว123">
+                </div>
+
+                <!-- ช่องเฉพาะหนังสือเข้า: ลงวันที่ในหนังสือต้นเรื่อง -->
+                <div class="col-md-4" id="groupRefDate">
+                  <label for="docRefDateInput" class="form-label fw-bold">ลงวันที่หนังสือต้นเรื่อง</label>
+                  <input type="date" id="docRefDateInput" class="form-control">
+                </div>
+
+                <!-- จาก (หน่วยงานผู้ส่ง) -->
+                <div class="col-md-4" id="groupFrom">
+                  <label for="docFromInput" class="form-label fw-bold">จากหน่วยงาน / ผู้ส่ง <span class="text-danger">*</span></label>
+                  <input type="text" id="docFromInput" class="form-control" placeholder="เช่น สพม.ตรัง กระบี่">
+                </div>
+
+                <!-- ถึง (หน่วยงานผู้รับ) -->
+                <div class="col-md-4" id="groupTo">
+                  <label for="docToInput" class="form-label fw-bold">ถึงหน่วยงาน / ผู้รับ <span class="text-danger">*</span></label>
+                  <input type="text" id="docToInput" class="form-control" value="ผู้อำนวยการโรงเรียนกาญจนาภิเษกวิทยาลัย กระบี่">
+                </div>
+
+                <!-- เรื่อง -->
+                <div class="col-12">
+                  <label for="docSubjectInput" class="form-label fw-bold">เรื่อง <span class="text-danger">*</span></label>
+                  <input type="text" id="docSubjectInput" class="form-control" required placeholder="ระบุชื่อเรื่องของหนังสือราชการ...">
+                </div>
+
+                <!-- แทงหนังสือให้ผู้รับผิดชอบทันที (ไม่บังคับ) -->
+                <div class="col-md-6">
+                  <label for="initialAssigneeSelect" class="form-label fw-bold">
+                    <i class="bi bi-person-check me-1 text-primary"></i>แทงหนังสือให้ผู้รับผิดชอบ (เลือกได้ทันที)
+                  </label>
+                  <select id="initialAssigneeSelect" class="form-select">
+                    <option value="">-- ยังไม่แทงเรื่อง (รอเสนอพิจารณา) --</option>
+                  </select>
+                </div>
+
+                <div class="col-md-6">
+                  <label for="initialCommandInput" class="form-label fw-bold">คำสั่งการ / หมายเหตุ</label>
+                  <input type="text" id="initialCommandInput" class="form-control" placeholder="เช่น เพื่อโปรดทราบ / มอบกลุ่มบริหารทั่วไปดำเนินการ">
+                </div>
+
+                <!-- ลิงก์ไฟล์เอกสาร (Google Drive / PDF ถ้ามี) -->
+                <div class="col-12">
+                  <label for="docFileUrlInput" class="form-label fw-bold">
+                    <i class="bi bi-link-45deg me-1"></i>ลิงก์ไฟล์สแกนหนังสือ (Google Drive / URL - ถ้ามี)
+                  </label>
+                  <input type="url" id="docFileUrlInput" class="form-control" placeholder="https://drive.google.com/...">
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+              <button type="submit" id="btnSaveNewDoc" class="btn btn-primary fw-bold px-4">
+                <i class="bi bi-check2-circle me-1"></i> บันทึกและออกเลขทะเบียน
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- Modal 2: แทงหนังสือให้ผู้รับผิดชอบ & บันทึกผลการดำเนินการ -->
+    <!-- ====================================================================== -->
+    <div class="modal fade" id="routeDocModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+          <div class="modal-header text-white" style="background-color: var(--navy-dark, #0d233a);">
+            <h5 class="modal-title fw-bold">
+              <i class="bi bi-send-check me-2 text-warning"></i>แทงหนังสือ / ติดตามการดำเนินการ (<span id="routeModalRegNo">-</span>)
+            </h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <form id="routeDocForm">
+            <div class="modal-body">
+              <input type="hidden" id="routeDocId">
+
+              <!-- รายละเอียดหนังสือ -->
+              <div class="p-3 rounded bg-light border mb-3 small">
+                <div class="row g-2">
+                  <div class="col-md-6"><strong>ประเภท:</strong> <span id="routeModalType">-</span></div>
+                  <div class="col-md-6"><strong>วันที่หนังสือ:</strong> <span id="routeModalDate">-</span></div>
+                  <div class="col-md-6"><strong>จาก:</strong> <span id="routeModalFrom">-</span></div>
+                  <div class="col-md-6"><strong>ถึง:</strong> <span id="routeModalTo">-</span></div>
+                  <div class="col-12"><strong>เรื่อง:</strong> <span id="routeModalSubject" class="fw-bold text-dark">-</span></div>
+                  <div class="col-12" id="routeModalLinkRow" hidden>
+                    <strong>ไฟล์เอกสาร:</strong> <a id="routeModalFileLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary py-0 px-2 ms-1"><i class="bi bi-file-earmark-pdf me-1"></i>เปิดดูไฟล์หนังสือ</a>
+                  </div>
+                </div>
+              </div>
+
+              <div class="row g-3">
+                <!-- เลือกผู้รับผิดชอบ -->
+                <div class="col-md-6">
+                  <label for="routeAssigneeSelect" class="form-label fw-bold">แทงหนังสือถึง (ผู้รับผิดชอบ)</label>
+                  <select id="routeAssigneeSelect" class="form-select">
+                    <option value="">-- ยังไม่ระบุผู้รับผิดชอบ --</option>
+                  </select>
+                </div>
+
+                <!-- สถานะหนังสือ -->
+                <div class="col-md-6">
+                  <label for="routeStatusSelect" class="form-label fw-bold">สถานะการดำเนินการ</label>
+                  <select id="routeStatusSelect" class="form-select fw-semibold">
+                    <option value="pending">🟡 รอแทงหนังสือ / รอดำเนินการ</option>
+                    <option value="assigned">🔵 แทงเรื่องแล้ว / กำลังดำเนินการ</option>
+                    <option value="completed">🟢 รับทราบ / ดำเนินการเสร็จสิ้น</option>
+                  </select>
+                </div>
+
+                <!-- คำสั่งการสำเร็จรูป -->
+                <div class="col-md-6">
+                  <label for="routeActionPreset" class="form-label fw-bold">คำสั่งการมาตรฐาน</label>
+                  <select id="routeActionPreset" class="form-select">
+                    <option value="เพื่อโปรดทราบ">เพื่อโปรดทราบ</option>
+                    <option value="เพื่อโปรดพิจารณา">เพื่อโปรดพิจารณา</option>
+                    <option value="เพื่อดำเนินการตามระเบียบ">เพื่อดำเนินการตามระเบียบ</option>
+                    <option value="มอบหมายผู้รับผิดชอบดำเนินการ">มอบหมายผู้รับผิดชอบดำเนินการ</option>
+                    <option value="ประชาสัมพันธ์ให้ทราบทั่วกัน">ประชาสัมพันธ์ให้ทราบทั่วกัน</option>
+                    <option value="ดำเนินการเรียบร้อยแล้ว">ดำเนินการเรียบร้อยแล้ว</option>
+                  </select>
+                </div>
+
+                <!-- รายละเอียดการแทงหนังสือเพิ่มเติม -->
+                <div class="col-md-6">
+                  <label for="routeNoteInput" class="form-label fw-bold">รายละเอียดคำสั่งการ / บันทึกเพิ่มเติม</label>
+                  <input type="text" id="routeNoteInput" class="form-control" placeholder="ระบุข้อความเพิ่มเติม (ถ้ามี)...">
+                </div>
+
+                <!-- ประวัติการแทงหนังสือทั้งหมด -->
+                <div class="col-12">
+                  <label class="form-label fw-semibold small text-muted mb-1">ประวัติการแทงหนังสือและผู้รับผิดชอบ</label>
+                  <div id="routeHistoryBox" class="border rounded p-2 bg-light small" style="max-height: 160px; overflow-y: auto;">
+                    <span class="text-muted">ยังไม่มีประวัติการแทงหนังสือ</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ปิด</button>
+              <button type="submit" id="btnSaveRouteDoc" class="btn btn-primary fw-bold px-4">
+                <i class="bi bi-send-check me-1"></i> บันทึกการแทงหนังสือ
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script type="module" src="./js/sarabun.js"></script>
+  </body>
+</html>

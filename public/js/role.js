@@ -16,7 +16,8 @@ const ALL_MENUS = [
     { id: 'kbsRepair', name: 'แจ้งซ่อม', icon: 'bi-tools' },
     { id: 'kbsFixAdmin', name: 'บริหารจัดการงานแจ้งซ่อม', icon: 'bi-clipboard2-check-fill' },
     { id: 'kbsFixer', name: 'งานซ่อมของช่าง (Fixer)', icon: 'bi-wrench-adjustable-circle-fill' },
-    { id: 'kbsGmManage', name: 'กำหนดสิทธิการใช้งาน', icon: 'bi-shield-lock-fill' }
+    { id: 'kbsGmManage', name: 'กำหนดสิทธิการใช้งาน', icon: 'bi-shield-lock-fill' },
+    { id: 'kbsSaraban', name: 'งานสารบรรณ', icon: 'bi-folder2-open' },
 ];
 
 // 🎯 ค่าเริ่มต้น (Default) ของแต่ละ Role เมื่อแอดมินกดเปลี่ยนใน Dropdown
