@@ -1,5 +1,12 @@
 // public/js/fix-report.js
+import "./auth-guard.js";
 import { db, generateWorkOrderId, insertAuditLog } from "./firestore.js";
+import {
+  sendLinePush,
+  getDriveImageUrl,
+  buildActionCardFlex,
+  buildDriveImageMessages
+} from "./line.js";
 import {
   collection,
   doc,
@@ -11,16 +18,21 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// 🎯 นำ URL ที่ได้จากการ Deploy Google Apps Script (Web App) มาวางตรงนี้
+// 🎯 URL ของ Google Apps Script Web App
 const GAS_UPLOAD_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbzxSYnyWENRzLeAZofflP58HIecjkFqoueC4J09fvSAP1MOIpxfzJef18SxtZ1AcivxMg/exec";
 
+// 🎯 URL หลักของเว็บจริง (ใช้สร้างลิงก์ปุ่มใน LINE เพื่อไม่ให้ติด localhost บนมือถือ)
+const PUBLIC_BASE_URL = "https://kbs-gm.web.app";
+
+// 🎯 รายชื่อช่างซ่อมที่รับมอบหมายงานโดยตรง (เปลี่ยนชื่อทดสอบได้ตรงนี้ ห้ามใส่ค่าว่าง "")
+const ASSIGNED_FIXER_NAMES = [
+  "นายวิชชา ไชยกุล"
+];
+
 let currentUser = null;
-let selectedFiles = []; 
+let selectedFiles = [];
 let reportsMap = {};
 
-// ============================================================================
-// 1. แสดงโปรไฟล์บน Navbar & ตรวจสอบ Session
-// ============================================================================
 // ============================================================================
 // 1. แสดงโปรไฟล์บน Navbar
 // ============================================================================
@@ -37,7 +49,7 @@ function initUserProfile(user) {
 }
 
 // ============================================================================
-// 2. ตรวจสอบเงื่อนไขฟอร์ม (บังคับสถานที่ + รายละเอียด + รูป 1-6 รูป)
+// 2. ตรวจสอบเงื่อนไขฟอร์ม & จัดการรูปภาพ (1 - 6 รูป)
 // ============================================================================
 function validateFormState() {
   const locationVal = document.getElementById("location")?.value.trim();
@@ -50,12 +62,9 @@ function validateFormState() {
   if (hintText) hintText.hidden = isValid;
 }
 
-// ============================================================================
-// 3. จัดการการเลือกรูปภาพ (1 - 6 รูป) และแสดง Preview
-// ============================================================================
 function handleFileSelection(event) {
   const files = Array.from(event.target.files || []);
-  const imageFiles = files.filter(f => f.type.startsWith("image/"));
+  const imageFiles = files.filter((f) => f.type.startsWith("image/"));
 
   if (imageFiles.length > 6) {
     Swal.fire("แจ้งเตือน", "สามารถแนบรูปภาพได้สูงสุด 6 รูปเท่านั้น ระบบจะเลือก 6 รูปแรกให้", "warning");
@@ -91,7 +100,7 @@ function renderImagePreviews() {
   }).join("");
 }
 
-window.removeSelectedImage = function(index) {
+window.removeSelectedImage = function (index) {
   selectedFiles.splice(index, 1);
   if (selectedFiles.length === 0) {
     document.getElementById("fix-images").value = "";
@@ -115,8 +124,7 @@ function compressImageToBase64(file, maxWidth = 1280, quality = 0.8) {
         const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, width, height);
+        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
 
         const dataUrl = canvas.toDataURL("image/jpeg", quality);
         resolve({
@@ -134,7 +142,40 @@ function compressImageToBase64(file, maxWidth = 1280, quality = 0.8) {
 }
 
 // ============================================================================
-// 4. ส่งข้อมูลแจ้งซ่อม (ออกเลข wo_id -> อัปโหลด Drive -> บันทึก fix_report)
+// 3. ค้นหาช่างผู้รับผิดชอบจาก Firestore 'committees' (หน้าที่ของฝ่ายแจ้งซ่อม)
+// ============================================================================
+async function findAssignedFixers() {
+  const validTargets = ASSIGNED_FIXER_NAMES
+    .map((name) => String(name || "").trim().replace(/\s+/g, " "))
+    .filter((name) => name.length > 0);
+
+  if (validTargets.length === 0) return [];
+
+  const snap = await getDocs(collection(db, "committees"));
+  const matched = [];
+
+  snap.forEach((docSnap) => {
+    const d = docSnap.data();
+    const fullName = (d.name || d.comm_name || "").trim().replace(/\s+/g, " ");
+    if (!fullName) return;
+
+    const isTarget = validTargets.some((target) => fullName.includes(target));
+
+    if (isTarget) {
+      matched.push({
+        docId: docSnap.id,
+        line_user_id: d.line_user_id || "",
+        name: fullName,
+        pos: d.pos || d.position || "ช่างซ่อมบำรุง"
+      });
+    }
+  });
+
+  return matched;
+}
+
+// ============================================================================
+// 4. ส่งข้อมูลแจ้งซ่อม -> มอบหมายช่างทันที -> ยิง LINE ผ่าน line.js
 // ============================================================================
 async function handleSubmitFixReport(event) {
   event.preventDefault();
@@ -147,27 +188,19 @@ async function handleSubmitFixReport(event) {
     return;
   }
 
-  if (!GAS_UPLOAD_WEBAPP_URL.startsWith("https://script.google.com/")) {
-    Swal.fire("ยังไม่ได้ตั้งค่า GAS URL", "กรุณานำ URL ของ Google Apps Script มาใส่ในตัวแปร GAS_UPLOAD_WEBAPP_URL", "error");
-    return;
-  }
-
   Swal.fire({
     title: "กำลังบันทึกการแจ้งซ่อม...",
-    html: `กำลังออกเลขใบแจ้งซ่อมและอัปโหลดรูปภาพ (${selectedFiles.length} รูป)`,
+    html: `กำลังออกเลขใบแจ้งซ่อม อัปโหลดรูปภาพ (${selectedFiles.length} รูป) และแจ้งเตือนช่าง`,
     allowOutsideClick: false,
     didOpen: () => Swal.showLoading()
   });
 
   try {
-    // 1. ออกเลขที่ใบแจ้งซ่อม wo_id (เช่น WO-2569-0001)
+    // 1. ออกเลขที่ใบแจ้งซ่อม wo_id
     const woId = await generateWorkOrderId();
 
-    // 2. ย่อรูปและอัปโหลดไปยัง Google Drive ผ่าน GAS (ตั้งชื่อไฟล์ขึ้นต้นด้วย wo_id)
-    const compressedFiles = await Promise.all(
-      selectedFiles.map(file => compressImageToBase64(file))
-    );
-
+    // 2. อัปโหลดรูปภาพไปยัง Google Drive ผ่าน GAS
+    const compressedFiles = await Promise.all(selectedFiles.map((file) => compressImageToBase64(file)));
     const gasRes = await fetch(GAS_UPLOAD_WEBAPP_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -182,15 +215,21 @@ async function handleSubmitFixReport(event) {
       throw new Error(gasResult.message || "อัปโหลดรูปภาพไปยัง Google Drive ล้มเหลว");
     }
 
-    // 3. บันทึกข้อมูลตามโครงสร้าง 10 ฟิลด์ลง Firestore Collection 'fix_report'
+    // 3. ค้นหาช่างประจำเพื่อมอบหมายงานทันที (ไม่ต้องรอแอดมิน)
+    const assignedFixers = await findAssignedFixers();
+    const fixerNames = assignedFixers.map((f) => f.name).join(", ") || ASSIGNED_FIXER_NAMES.join(", ");
+    const reporterName = currentUser.name || "ไม่ระบุชื่อ";
+
     const reportData = {
       wo_id: woId,
       location: locationText,
       detail: detailText,
       images: gasResult.files,
-      status: "pending",
+      status: "assigned", // มอบหมายตรงถึงช่างทันที
+      assigned_fixers: assignedFixers,
+      assigned_to: assignedFixers[0] || { name: fixerNames },
       line_user_id: currentUser.line_user_id || currentUser.id || "",
-      reporter_name: currentUser.name || "ไม่ระบุชื่อ",
+      reporter_name: reporterName,
       reporter_pos: currentUser.pos || currentUser.position || "",
       created_at: serverTimestamp(),
       updated_at: serverTimestamp()
@@ -198,7 +237,34 @@ async function handleSubmitFixReport(event) {
 
     await setDoc(doc(db, "fix_report", woId), reportData);
 
-    await insertAuditLog("CREATE_FIX_REPORT", `แจ้งซ่อมเลขที่ ${woId} สถานที่: ${locationText}`, currentUser);
+    // 4. สร้างเนื้อหาแจ้งเตือน LINE (ใช้ URL เว็บจริงเสมอเพื่อให้กดจากมือถือได้)
+    const fixerLineIds = assignedFixers.map((f) => f.line_user_id).filter(Boolean);
+    if (fixerLineIds.length > 0) {
+      const ackUrl = `${PUBLIC_BASE_URL}/fixer.html?wo_id=${encodeURIComponent(woId)}&ack=1`;
+      const firstImg = gasResult.files[0];
+
+      const cardMsg = buildActionCardFlex({
+        altText: `🔧 มีงานซ่อมใหม่ที่ ${locationText} จาก ${reporterName}`,
+        title: `🔧 มีงานซ่อมใหม่ (${woId})`,
+        titleColor: "#D32F2F",
+        heroImageUrl: getDriveImageUrl(firstImg),
+        lines: [
+          { text: `📍 สถานที่: ${locationText}`, bold: true },
+          { text: `👤 ผู้แจ้ง: ${reporterName}`, color: "#555555" },
+          { text: `📝 รายละเอียด: ${detailText}`, color: "#222222" },
+          { text: `🖼️ แนบรูปภาพ ${gasResult.files.length} รูป`, size: "xs", color: "#0D6EFD" }
+        ],
+        buttons: [
+          { label: "✅ กดรับทราบงานซ่อม", uri: ackUrl, style: "primary", color: "#0D233A" },
+          ...(firstImg?.webViewLink ? [{ label: "🖼️ เปิดดูรูปต้นฉบับ", uri: firstImg.webViewLink, style: "secondary" }] : [])
+        ]
+      });
+
+      const extraImages = buildDriveImageMessages(gasResult.files.slice(1), 4);
+      await sendLinePush(fixerLineIds, [cardMsg, ...extraImages]);
+    }
+
+    await insertAuditLog("CREATE_FIX_REPORT", `แจ้งซ่อม ${woId} สถานที่: ${locationText} (มอบหมายตรง: ${fixerNames})`, currentUser);
 
     // รีเซ็ตฟอร์ม
     document.getElementById("fix-report-form").reset();
@@ -208,8 +274,8 @@ async function handleSubmitFixReport(event) {
 
     Swal.fire({
       icon: "success",
-      title: `ส่งแจ้งซ่อมสำเร็จ!`,
-      text: `เลขที่ใบแจ้งซ่อมของคุณคือ ${woId}`,
+      title: "ส่งแจ้งซ่อมสำเร็จ!",
+      text: `เลขที่ใบแจ้งซ่อม ${woId} ส่งตรงถึงช่างซ่อมเรียบร้อยแล้ว`,
       confirmButtonColor: "#0d233a"
     });
 
@@ -221,7 +287,7 @@ async function handleSubmitFixReport(event) {
 }
 
 // ============================================================================
-// 5. โหลดรายการแจ้งซ่อมล่าสุด
+// 5. โหลดรายการแจ้งซ่อมล่าสุด & แสดงสถานะ
 // ============================================================================
 async function loadFixReports() {
   const tbody = document.getElementById("fix-reports-tbody");
@@ -237,10 +303,12 @@ async function loadFixReports() {
     }
 
     const statusBadge = {
-      pending: '<span class="badge bg-warning text-dark">รอรับเรื่อง / จ่ายงาน</span>',
-      assigned: '<span class="badge bg-info text-dark">กำลังดำเนินการ</span>',
-      escalated: '<span class="badge bg-danger">ส่งต่อช่างผู้เชี่ยวชาญ</span>',
-      done: '<span class="badge bg-success">ซ่อมเสร็จสิ้น</span>'
+      pending: '<span class="badge bg-warning text-dark">รอจ่ายงาน</span>',
+      assigned: '<span class="badge bg-info text-dark">ส่งงานให้ช่างแล้ว</span>',
+      acknowledged: '<span class="badge bg-primary">รับทราบแล้ว</span>',
+      escalated: '<span class="badge bg-danger">ส่งต่อหัวหน้าอาคารสถานที่</span>',
+      done: '<span class="badge bg-success">ซ่อมเสร็จแล้ว</span>',
+      cancelled: '<span class="badge bg-secondary">ยกเลิก</span>'
     };
 
     reportsMap = {};
@@ -249,7 +317,7 @@ async function loadFixReports() {
     snap.forEach((docSnap) => {
       const d = docSnap.data();
       const woId = d.wo_id || docSnap.id;
-      reportsMap[woId] = d; // เก็บข้อมูลไว้ให้ปุ่มดูรูปเรียกใช้
+      reportsMap[woId] = d;
 
       const dateStr = d.created_at?.toDate
         ? d.created_at.toDate().toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })
@@ -270,7 +338,7 @@ async function loadFixReports() {
           <td class="small">${d.location || "-"}</td>
           <td class="small">${d.detail || "-"}</td>
           <td>${imgButtonHtml}</td>
-          <td>${statusBadge[d.status] || statusBadge.pending}</td>
+          <td>${statusBadge[d.status] || statusBadge.assigned}</td>
         </tr>
       `;
     });
@@ -282,10 +350,7 @@ async function loadFixReports() {
   }
 }
 
-/**
- * 🖼️ เปิดหน้าต่างแสดงรูปภาพทั้งหมดของใบแจ้งซ่อม
- */
-window.viewReportImages = function(woId) {
+window.viewReportImages = function (woId) {
   const report = reportsMap[woId];
   if (!report || !Array.isArray(report.images) || report.images.length === 0) {
     Swal.fire("ไม่พบรูปภาพ", "รายการนี้ไม่มีรูปภาพแนบ", "info");
@@ -293,16 +358,13 @@ window.viewReportImages = function(woId) {
   }
 
   const imagesHtml = report.images.map((img, idx) => {
-    // ใช้ลิงก์ thumbnail ความละเอียดสูงของ Drive เพื่อให้โหลดแสดงผลในหน้าเว็บได้เสถียรไม่ติดบล็อกคุกกี้
-    const displayUrl = img.fileId
-      ? `https://drive.google.com/thumbnail?id=${img.fileId}&sz=w1000`
-      : img.url;
+    const displayUrl = getDriveImageUrl(img);
     const driveLink = img.webViewLink || img.url;
 
     return `
       <div class="col-12 col-md-6">
         <div class="card h-100 shadow-sm border">
-          <a href="${driveLink}" target="_blank" rel="noopener noreferrer" title="คลิกเพื่อเปิดรูปขนาดเต็มใน Google Drive">
+          <a href="${driveLink}" target="_blank" rel="noopener noreferrer">
             <img src="${displayUrl}"
                  onerror="this.onerror=null; this.src='${img.url}';"
                  class="card-img-top"
@@ -327,34 +389,33 @@ window.viewReportImages = function(woId) {
         <div><strong>สถานที่:</strong> ${report.location || "-"}</div>
         <div><strong>อาการ:</strong> ${report.detail || "-"}</div>
       </div>
-      <div class="row g-3 text-start">
-        ${imagesHtml}
-      </div>
+      <div class="row g-3 text-start">${imagesHtml}</div>
     `,
     width: "800px",
     confirmButtonText: "ปิดหน้าต่าง",
     confirmButtonColor: "#0d233a"
   });
 };
+
 // ============================================================================
 // 6. INITIALIZATION
 // ============================================================================
 async function initialize() {
   const userSessionStr = sessionStorage.getItem("kbs_user");
   if (!userSessionStr) {
-    window.location.href = "index.html";
+    window.location.href = `${PUBLIC_BASE_URL}/?redirect=${encodeURIComponent(window.location.href)}`;
     return;
   }
 
   currentUser = JSON.parse(userSessionStr);
   initUserProfile(currentUser);
 
-  document.querySelectorAll("[data-view]").forEach(btn => {
+  document.querySelectorAll("[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-view]").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll("[data-view]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       const targetId = btn.getAttribute("data-view");
-      document.querySelectorAll(".panel").forEach(p => p.hidden = (p.id !== targetId));
+      document.querySelectorAll(".panel").forEach((p) => (p.hidden = p.id !== targetId));
     });
   });
 

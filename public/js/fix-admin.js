@@ -1,5 +1,11 @@
 // public/js/fix-admin.js
+import "./auth-guard.js";
 import { db, insertAuditLog } from "./firestore.js";
+import {
+  sendLinePush,
+  getDriveImageUrl,
+  buildActionCardFlex
+} from "./line.js";
 import {
   collection,
   doc,
@@ -10,6 +16,9 @@ import {
   arrayUnion,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+// 🎯 URL หลักของเว็บจริง (ใช้สร้างลิงก์ปุ่มใน LINE เพื่อไม่ให้ติด localhost บนมือถือ)
+const PUBLIC_BASE_URL = "https://kbs-gm.web.app";
 
 let currentUser = null;
 let allReports = [];
@@ -22,7 +31,7 @@ let fixersList = [];
 function initAdminAuth() {
   const userSessionStr = sessionStorage.getItem("kbs_user");
   if (!userSessionStr) {
-    window.location.href = "index.html";
+    window.location.href = `${PUBLIC_BASE_URL}/?redirect=${encodeURIComponent(window.location.href)}`;
     return false;
   }
 
@@ -30,11 +39,10 @@ function initAdminAuth() {
     currentUser = JSON.parse(userSessionStr);
   } catch (e) {
     sessionStorage.removeItem("kbs_user");
-    window.location.href = "index.html";
+    window.location.href = `${PUBLIC_BASE_URL}/`;
     return false;
   }
 
-  // แสดงโปรไฟล์บน Navbar
   const nameElem = document.getElementById("headerUserName");
   const posElem = document.getElementById("headerUserPosition");
   const roleElem = document.getElementById("headerUserRole");
@@ -45,10 +53,15 @@ function initAdminAuth() {
   if (roleElem) roleElem.textContent = `Role: ${(currentUser.role || "staff").toUpperCase()}`;
   if (imgElem && currentUser.picture) imgElem.src = currentUser.picture;
 
-  // ตรวจสอบสิทธิ์ (Admin หรือผู้ที่มีสิทธิ์ kbsFixAdmin / kbsGmManage)
   const role = (currentUser.role || "").toLowerCase();
+  const posText = String(currentUser.pos || currentUser.position || "");
   const perms = Array.isArray(currentUser.general_permission) ? currentUser.general_permission : [];
-  const canManage = role === "admin" || perms.includes("kbsFixAdmin") || perms.includes("kbsGmManage");
+  const canManage =
+    role === "admin" ||
+    perms.includes("kbsFixAdmin") ||
+    perms.includes("kbsGmManage") ||
+    posText.includes("หัวหน้าอาคารสถานที่") ||
+    posText.includes("หัวหน้างานอาคารสถานที่");
 
   if (!canManage) {
     Swal.fire({
@@ -90,12 +103,10 @@ async function loadCommitteesAndFixers() {
         committeesMapByLineId[person.line_user_id] = person;
       }
 
-      // เก็บรายชื่อช่าง (ผู้ที่มีสิทธิ์ kbsFixer หรือเป็นช่าง/เจ้าหน้าที่)
       const isFixer = person.general_permission.includes("kbsFixer");
       fixersList.push({ ...person, isFixer });
     });
 
-    // เรียงให้คนที่มีสิทธิ์ kbsFixer ขึ้นก่อน แล้วเรียงตามชื่อภาษาไทย
     fixersList.sort((a, b) => Number(b.isFixer) - Number(a.isFixer) || a.name.localeCompare(b.name, "th"));
 
     const selectFixer = document.getElementById("selectFixer");
@@ -147,7 +158,12 @@ function updateSummaryCards() {
   const counts = { total: allReports.length, pending: 0, assigned: 0, escalated: 0, done: 0, cancelled: 0 };
   allReports.forEach((r) => {
     const st = (r.status || "pending").toLowerCase();
-    if (counts[st] !== undefined) counts[st]++;
+    // รวมสถานะ 'acknowledged' (รับทราบแล้ว) เข้ากับกลุ่มกำลังดำเนินการ
+    if (st === "acknowledged") {
+      counts.assigned++;
+    } else if (counts[st] !== undefined) {
+      counts[st]++;
+    }
   });
 
   document.getElementById("stat-total").textContent = counts.total;
@@ -169,7 +185,11 @@ function renderFilteredTable() {
   const statusVal = document.getElementById("statusFilter")?.value || "all";
 
   const filtered = allReports.filter((item) => {
-    const matchStatus = statusVal === "all" || (item.status || "pending") === statusVal;
+    const st = item.status || "pending";
+    const matchStatus =
+      statusVal === "all" ||
+      st === statusVal ||
+      (statusVal === "assigned" && st === "acknowledged");
     if (!matchStatus) return false;
 
     if (!keyword) return true;
@@ -190,10 +210,11 @@ function renderFilteredTable() {
   }
 
   const statusBadge = {
-    pending: '<span class="badge bg-warning text-dark">รอรับเรื่อง / จ่ายงาน</span>',
-    assigned: '<span class="badge bg-info text-dark">กำลังดำเนินการ</span>',
-    escalated: '<span class="badge bg-danger">ส่งต่อผู้เชี่ยวชาญ</span>',
-    done: '<span class="badge bg-success">ซ่อมเสร็จสิ้น</span>',
+    pending: '<span class="badge bg-warning text-dark">รอจ่ายงาน</span>',
+    assigned: '<span class="badge bg-info text-dark">ส่งงานให้ช่างแล้ว</span>',
+    acknowledged: '<span class="badge bg-primary">รับทราบแล้ว</span>',
+    escalated: '<span class="badge bg-danger">ส่งต่อหัวหน้าอาคารสถานที่</span>',
+    done: '<span class="badge bg-success">ซ่อมเสร็จแล้ว</span>',
     cancelled: '<span class="badge bg-secondary">ยกเลิก</span>'
   };
 
@@ -205,9 +226,17 @@ function renderFilteredTable() {
     const reportImgCount = Array.isArray(d.images) ? d.images.length : 0;
     const fixerImgCount = Array.isArray(d.fixer_images) ? d.fixer_images.length : 0;
 
-    const assignedHtml = d.assigned_to?.name
-      ? `<div class="fw-semibold text-dark small"><i class="bi bi-person-badge text-primary me-1"></i>${escapeHtml(d.assigned_to.name)}</div>`
+    const assignedNames = Array.isArray(d.assigned_fixers) && d.assigned_fixers.length > 0
+      ? d.assigned_fixers.map((f) => f.name).join(", ")
+      : (d.assigned_to?.name || "");
+
+    const assignedHtml = assignedNames
+      ? `<div class="fw-semibold text-dark small"><i class="bi bi-person-badge text-primary me-1"></i>${escapeHtml(assignedNames)}</div>`
       : `<span class="text-muted small fst-italic">ยังไม่มอบหมายช่าง</span>`;
+
+    const ackPreview = d.acknowledged_by?.name
+      ? `<div class="text-primary small mt-1"><i class="bi bi-check2-all me-1"></i>รับทราบแล้วโดย: ${escapeHtml(d.acknowledged_by.name)}</div>`
+      : "";
 
     const commentPreview = d.admin_comment
       ? `<div class="text-muted small mt-1 text-truncate" style="max-width: 220px;" title="${escapeHtml(d.admin_comment)}">
@@ -242,13 +271,14 @@ function renderFilteredTable() {
             ${fixerImgCount > 0 ? `
               <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" style="font-size: 12px;"
                       onclick="viewAdminImages('${d.wo_id}', 'fixer')">
-                <i class="bi bi-check2-circle me-1"></i>รูปเสร็จ (${fixerImgCount})
+                <i class="bi bi-check2-circle me-1"></i>รูปช่าง (${fixerImgCount})
               </button>
             ` : ""}
           </div>
         </td>
         <td>
           ${assignedHtml}
+          ${ackPreview}
           ${commentPreview}
         </td>
         <td>${statusBadge[d.status] || statusBadge.pending}</td>
@@ -263,7 +293,7 @@ function renderFilteredTable() {
 }
 
 // ============================================================================
-// 5. ติดต่อผู้แจ้งซ่อม (ดึงเบอร์โทร/ข้อมูลจาก committees)
+// 5. ติดต่อผู้แจ้งซ่อม & ดูรูปภาพประกอบ
 // ============================================================================
 window.contactReporter = function (woId) {
   const report = allReports.find((r) => r.wo_id === woId);
@@ -296,15 +326,12 @@ window.contactReporter = function (woId) {
   });
 };
 
-// ============================================================================
-// 6. ดูรูปภาพประกอบ (ทั้งรูปตอนแจ้งซ่อม และรูปยืนยันหลังซ่อม 2 รูปจากช่าง)
-// ============================================================================
 window.viewAdminImages = function (woId, type = "report") {
   const report = allReports.find((r) => r.wo_id === woId);
   if (!report) return;
 
   const imgArray = type === "fixer" ? (report.fixer_images || []) : (report.images || []);
-  const titlePrefix = type === "fixer" ? "รูปภาพหลังดำเนินการซ่อม" : "รูปภาพความเสียหายตอนแจ้ง";
+  const titlePrefix = type === "fixer" ? "รูปภาพจากช่างผู้ปฏิบัติงาน" : "รูปภาพความเสียหายตอนแจ้ง";
 
   if (imgArray.length === 0) {
     Swal.fire("ไม่พบรูปภาพ", "ไม่มีรูปภาพในส่วนนี้", "info");
@@ -312,9 +339,7 @@ window.viewAdminImages = function (woId, type = "report") {
   }
 
   const imagesHtml = imgArray.map((img, idx) => {
-    const displayUrl = img.fileId
-      ? `https://drive.google.com/thumbnail?id=${img.fileId}&sz=w1000`
-      : img.url;
+    const displayUrl = getDriveImageUrl(img);
     const driveLink = img.webViewLink || img.url;
 
     return `
@@ -354,7 +379,7 @@ window.viewAdminImages = function (woId, type = "report") {
 };
 
 // ============================================================================
-// 7. เปิด Modal จ่ายงาน & Comment ไปยังช่าง (fixer)
+// 6. เปิด Modal จัดการใบงาน (สำหรับงานที่ช่างซ่อมไม่ได้ หรือจ่ายงานเพิ่ม)
 // ============================================================================
 window.openAssignModal = function (woId) {
   const report = allReports.find((r) => r.wo_id === woId);
@@ -366,23 +391,19 @@ window.openAssignModal = function (woId) {
   document.getElementById("modalLocation").textContent = report.location || "-";
   document.getElementById("modalDetail").textContent = report.detail || "-";
 
-  // ตั้งค่าช่างที่เคยมอบหมายไว้ (ถ้ามี)
   const selectFixer = document.getElementById("selectFixer");
   if (selectFixer) {
     selectFixer.value = report.assigned_to?.docId || "";
   }
 
-  // ตั้งค่าสถานะปัจจุบัน
   const selectStatus = document.getElementById("selectWorkStatus");
   if (selectStatus) {
-    selectStatus.value = report.status || "pending";
+    selectStatus.value = report.status === "acknowledged" ? "assigned" : (report.status || "pending");
   }
 
-  // เคลียร์ช่องพิมพ์ Comment ใหม่ แต่โหลดข้อความแจ้งผู้แจ้งเดิมมาแสดง
   document.getElementById("adminCommentInput").value = "";
   document.getElementById("reporterFeedbackInput").value = report.reporter_feedback || "";
 
-  // แสดงประวัติ Comment ทั้งหมด
   const historyBox = document.getElementById("commentHistoryBox");
   const comments = Array.isArray(report.comments) ? report.comments : [];
   if (comments.length === 0) {
@@ -400,11 +421,9 @@ window.openAssignModal = function (woId) {
   }
 
   const modalElem = document.getElementById("assignWorkModal");
-  const bsModal = bootstrap.Modal.getOrCreateInstance(modalElem);
-  bsModal.show();
+  bootstrap.Modal.getOrCreateInstance(modalElem).show();
 };
 
-// เมื่อเลือกช่างใน Dropdown ถ้าสถานะยังเป็น pending ให้ปรับเป็น assigned อัตโนมัติ
 document.getElementById("selectFixer")?.addEventListener("change", (e) => {
   const statusSelect = document.getElementById("selectWorkStatus");
   if (e.target.value && statusSelect && statusSelect.value === "pending") {
@@ -412,7 +431,6 @@ document.getElementById("selectFixer")?.addEventListener("change", (e) => {
   }
 });
 
-// บันทึกการจ่ายงานและ Comment ลง Firestore 'fix_report'
 async function handleSaveWorkOrder(event) {
   event.preventDefault();
 
@@ -448,6 +466,7 @@ async function handleSaveWorkOrder(event) {
     const updatePayload = {
       status: newStatus,
       assigned_to: assignedObj,
+      assigned_fixers: assignedObj ? [assignedObj] : [],
       reporter_feedback: reporterFeedback,
       updated_at: serverTimestamp()
     };
@@ -463,6 +482,26 @@ async function handleSaveWorkOrder(event) {
     }
 
     await updateDoc(doc(db, "fix_report", woId), updatePayload);
+
+    // แจ้งเตือนผ่าน line.js หากมีการมอบหมายผู้รับผิดชอบใหม่ (ใช้ URL เว็บจริงเสมอ)
+    if (assignedObj?.line_user_id) {
+      const ackUrl = `${PUBLIC_BASE_URL}/fixer.html?wo_id=${encodeURIComponent(woId)}&ack=1`;
+      const assignCard = buildActionCardFlex({
+        altText: `📌 ผู้ดูแลมอบหมายงานซ่อม (${woId}) - ${report.location}`,
+        title: `📌 มอบหมายงานซ่อมต่อ (${woId})`,
+        titleColor: "#0D233A",
+        heroImageUrl: getDriveImageUrl(report.images?.[0]),
+        lines: [
+          { text: `📍 สถานที่: ${report.location}`, bold: true },
+          { text: `📝 อาการ: ${report.detail}` },
+          ...(newComment ? [{ text: `💬 คำสั่งผู้ดูแล: ${newComment}`, color: "#D32F2F" }] : [])
+        ],
+        buttons: [
+          { label: "✅ กดรับทราบงานซ่อม", uri: ackUrl, style: "primary", color: "#0D233A" }
+        ]
+      });
+      await sendLinePush(assignedObj.line_user_id, [assignCard]);
+    }
 
     const logMsg = `อัปเดตใบงาน ${woId} สถานะ: ${newStatus}` +
       (assignedObj ? ` | มอบหมาย: ${assignedObj.name}` : "") +
@@ -502,7 +541,7 @@ function escapeHtml(str) {
 }
 
 // ============================================================================
-// 8. INITIALIZATION
+// 7. INITIALIZATION
 // ============================================================================
 async function initializeFixAdmin() {
   if (!initAdminAuth()) return;
