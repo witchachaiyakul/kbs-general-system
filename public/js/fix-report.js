@@ -237,16 +237,17 @@ async function handleSubmitFixReport(event) {
 
     await setDoc(doc(db, "fix_report", woId), reportData);
 
-    // 4. สร้างเนื้อหาแจ้งเตือน LINE (ใช้ URL เว็บจริงเสมอเพื่อให้กดจากมือถือได้)
+// 4. สร้างเนื้อหาแจ้งเตือน LINE พร้อมปุ่ม "ซ่อมเสร็จแล้ว" และ "ซ่อมไม่ได้"
     const fixerLineIds = assignedFixers.map((f) => f.line_user_id).filter(Boolean);
     if (fixerLineIds.length > 0) {
-      const ackUrl = `${PUBLIC_BASE_URL}/fixer.html?wo_id=${encodeURIComponent(woId)}&ack=1`;
+      const doneUrl = `${PUBLIC_BASE_URL}/fixer.html?wo_id=${encodeURIComponent(woId)}&action=done`;
+      const escalateUrl = `${PUBLIC_BASE_URL}/fixer.html?wo_id=${encodeURIComponent(woId)}&action=escalate`;
       const firstImg = gasResult.files[0];
 
       const cardMsg = buildActionCardFlex({
         altText: `🔧 มีงานซ่อมใหม่ที่ ${locationText} จาก ${reporterName}`,
         title: `🔧 มีงานซ่อมใหม่ (${woId})`,
-        titleColor: "#D32F2F",
+        titleColor: "#0D233A",
         heroImageUrl: getDriveImageUrl(firstImg),
         lines: [
           { text: `📍 สถานที่: ${locationText}`, bold: true },
@@ -255,7 +256,8 @@ async function handleSubmitFixReport(event) {
           { text: `🖼️ แนบรูปภาพ ${gasResult.files.length} รูป`, size: "xs", color: "#0D6EFD" }
         ],
         buttons: [
-          { label: "✅ กดรับทราบงานซ่อม", uri: ackUrl, style: "primary", color: "#0D233A" },
+          { label: "✅ แจ้งว่าซ่อมเสร็จแล้ว", uri: doneUrl, style: "primary", color: "#198754" },
+          { label: "⚠️ ซ่อมไม่ได้ (ส่งหัวหน้าอาคารฯ)", uri: escalateUrl, style: "primary", color: "#DC3545" },
           ...(firstImg?.webViewLink ? [{ label: "🖼️ เปิดดูรูปต้นฉบับ", uri: firstImg.webViewLink, style: "secondary" }] : [])
         ]
       });

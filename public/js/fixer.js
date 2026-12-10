@@ -22,6 +22,9 @@ const GAS_UPLOAD_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbzxSYnyWE
 
 // 🎯 URL หลักของเว็บจริง (ใช้สร้างลิงก์ปุ่มใน LINE เพื่อไม่ให้ติด localhost บนมือถือ)
 const PUBLIC_BASE_URL = "https://kbs-gm.web.app";
+const BUILDING_HEAD_NAMES = [
+  "นายวิชชา ไชยกุล"
+];
 
 let currentUser = null;
 let allFixReports = [];
@@ -82,43 +85,38 @@ function injectFixerModals() {
   if (document.getElementById("modalFixerDone")) return;
 
   const modalsHtml = `
-    <!-- Modal 1: แจ้งว่าซ่อมเสร็จแล้ว (แนบรูป 1 ใบ) -->
+    <!-- Modal 1: แจ้งว่าซ่อมเสร็จแล้ว (แนบ 1 รูป ไม่มีช่องหมายเหตุ) -->
     <div class="modal fade" id="modalFixerDone" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
           <div class="modal-header bg-success text-white">
             <h5 class="modal-title fw-bold">
-              <i class="bi bi-check-circle-fill me-2"></i>แจ้งว่าซ่อมเสร็จแล้ว (<span id="doneModalWoId">-</span>)
+              <i class="bi bi-check-circle-fill me-2"></i>แจ้งซ่อมเสร็จแล้ว (<span id="doneModalWoId">-</span>)
             </h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
           </div>
           <form id="formFixerDone">
             <div class="modal-body">
               <input type="hidden" id="doneWorkWoId">
-              <div class="p-2 rounded bg-light border mb-3 small">
+              <div class="p-2 bg-light rounded border mb-3 small">
                 <div><strong>สถานที่:</strong> <span id="doneModalLocation">-</span></div>
-                <div><strong>อาการที่แจ้ง:</strong> <span id="doneModalDetail">-</span></div>
-              </div>
-
-              <div class="mb-3">
-                <label for="doneProofImage" class="form-label fw-bold">
-                  แนบรูปถ่ายที่ซ่อมเสร็จแล้ว (บังคับ 1 ใบ) <span class="text-danger">*</span>
-                </label>
-                <input type="file" id="doneProofImage" class="form-control" accept="image/*" required>
-                <div class="form-text text-success">เลือกหรือถ่ายภาพจุดที่ดำเนินการซ่อมเสร็จเรียบร้อยแล้วจำนวน 1 รูป</div>
-                <div id="donePreviewBox" class="mt-2"></div>
+                <div><strong>อาการ:</strong> <span id="doneModalDetail">-</span></div>
               </div>
 
               <div class="mb-2">
-                <label for="doneNoteInput" class="form-label fw-bold">รายละเอียดการซ่อม (เพิ่มเติม)</label>
-                <textarea id="doneNoteInput" class="form-control" rows="2"
-                  placeholder="ระบุสิ่งที่แก้ไขหรืออะไหล่ที่เปลี่ยน (ถ้ามี)..."></textarea>
+                <label for="doneProofImage" class="form-label fw-bold">
+                  แนบรูปถ่ายหลังซ่อมเสร็จ (บังคับ 1 รูป) <span class="text-danger">*</span>
+                </label>
+                <input type="file" id="doneProofImage" class="form-control" accept="image/*" required>
+                <div class="form-text text-muted">ระบบจะส่งรูปภาพนี้แจ้งเตือนกลับไปยังผู้แจ้งซ่อมทันที</div>
               </div>
+
+              <div id="donePreviewBox" class="mt-3"></div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
-              <button type="submit" id="btnConfirmFixerDone" class="btn btn-success fw-bold px-4" disabled>
-                <i class="bi bi-check2-circle me-1"></i>ยืนยันซ่อมเสร็จแล้ว
+              <button type="submit" id="btnConfirmFixerDone" class="btn btn-success fw-bold" disabled>
+                <i class="bi bi-send-check me-1"></i> ยืนยันซ่อมเสร็จแล้ว
               </button>
             </div>
           </form>
@@ -132,7 +130,7 @@ function injectFixerModals() {
         <div class="modal-content border-0 shadow">
           <div class="modal-header bg-danger text-white">
             <h5 class="modal-title fw-bold">
-              <i class="bi bi-exclamation-octagon-fill me-2"></i>ซ่อมไม่ได้ - ส่งต่อหัวหน้าอาคารสถานที่ (<span id="escModalWoId">-</span>)
+              <i class="bi bi-exclamation-octagon-fill me-2"></i>ซ่อมไม่ได้ - ส่งต่อหัวหน้าอาคารฯ (<span id="escModalWoId">-</span>)
             </h5>
             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
           </div>
@@ -177,7 +175,7 @@ function injectFixerModals() {
   document.body.insertAdjacentHTML("beforeend", modalsHtml);
 
   // Event listeners สำหรับ Modal ซ่อมเสร็จแล้ว
-  document.getElementById("doneProofImage").addEventListener("change", (e) => {
+  document.getElementById("doneProofImage")?.addEventListener("change", (e) => {
     const file = Array.from(e.target.files || []).find((f) => f.type.startsWith("image/"));
     doneSelectedFile = file || null;
     const previewBox = document.getElementById("donePreviewBox");
@@ -194,14 +192,14 @@ function injectFixerModals() {
     document.getElementById("btnConfirmFixerDone").disabled = !doneSelectedFile;
   });
 
-  document.getElementById("formFixerDone").addEventListener("submit", handleConfirmFixerDone);
+  document.getElementById("formFixerDone")?.addEventListener("submit", handleConfirmFixerDone);
 
   // Event listeners สำหรับ Modal ซ่อมไม่ได้
-  document.getElementById("escReasonInput").addEventListener("input", (e) => {
+  document.getElementById("escReasonInput")?.addEventListener("input", (e) => {
     document.getElementById("btnConfirmFixerEscalate").disabled = !e.target.value.trim();
   });
 
-  document.getElementById("escProofImage").addEventListener("change", (e) => {
+  document.getElementById("escProofImage")?.addEventListener("change", (e) => {
     const file = Array.from(e.target.files || []).find((f) => f.type.startsWith("image/"));
     escalateSelectedFile = file || null;
     const previewBox = document.getElementById("escPreviewBox");
@@ -217,7 +215,7 @@ function injectFixerModals() {
     }
   });
 
-  document.getElementById("formFixerEscalate").addEventListener("submit", handleConfirmFixerEscalate);
+  document.getElementById("formFixerEscalate")?.addEventListener("submit", handleConfirmFixerEscalate);
 }
 
 // ============================================================================
@@ -303,10 +301,10 @@ function renderFixerJobCards() {
     return;
   }
 
-  const statusBadge = {
+const statusBadge = {
     pending: '<span class="badge bg-warning text-dark">รอจ่ายงาน</span>',
-    assigned: '<span class="badge bg-warning text-dark"><i class="bi bi-bell-fill me-1"></i>งานใหม่ (รอรับทราบ)</span>',
-    acknowledged: '<span class="badge bg-primary"><i class="bi bi-check2-all me-1"></i>รับทราบแล้ว</span>',
+    assigned: '<span class="badge bg-warning text-dark"><i class="bi bi-tools me-1"></i>รอดำเนินการซ่อม</span>',
+    acknowledged: '<span class="badge bg-primary">กำลังดำเนินการ</span>',
     escalated: '<span class="badge bg-danger"><i class="bi bi-arrow-up-right-circle me-1"></i>ส่งต่อหัวหน้าอาคารสถานที่</span>',
     done: '<span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>ซ่อมเสร็จแล้ว</span>',
     cancelled: '<span class="badge bg-secondary">ยกเลิก</span>'
@@ -381,20 +379,8 @@ function renderFixerJobCards() {
               ` : ""}
             </div>
 
-            <!-- แถวปุ่มดำเนินการของช่าง -->
-            <div class="d-flex flex-wrap gap-2 pt-2 border-top">
-              ${isWaitingAck ? `
-                <button type="button" class="btn btn-warning btn-sm fw-bold flex-fill"
-                        onclick="acknowledgeFixOrder('${d.wo_id}')">
-                  <i class="bi bi-hand-thumbs-up-fill me-1"></i>กดรับทราบงานซ่อม
-                </button>
-              ` : `
-                <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" disabled>
-                  <i class="bi bi-check2-all me-1"></i>รับทราบแล้ว
-                </button>
-              `}
-
               ${!isCompletedOrEscalated ? `
+              <div class="d-flex flex-wrap gap-2 pt-2 border-top">
                 <button type="button" class="btn btn-success btn-sm fw-bold flex-fill"
                         onclick="openFixerDoneModal('${d.wo_id}')">
                   <i class="bi bi-check-circle-fill me-1"></i>แจ้งว่าซ่อมเสร็จแล้ว
@@ -404,7 +390,8 @@ function renderFixerJobCards() {
                         onclick="openFixerEscalateModal('${d.wo_id}')">
                   <i class="bi bi-exclamation-octagon me-1"></i>ซ่อมไม่ได้
                 </button>
-              ` : ""}
+              </div>
+            ` : ""}
             </div>
           </div>
         </div>
@@ -412,51 +399,6 @@ function renderFixerJobCards() {
     `;
   }).join("");
 }
-
-// ============================================================================
-// 5. กดรับทราบงานซ่อม -> เปลี่ยนสถานะเป็น "รับทราบแล้ว" (acknowledged)
-// ============================================================================
-window.acknowledgeFixOrder = async function (woId) {
-  const report = allFixReports.find((r) => r.wo_id === woId);
-  if (!report) return;
-
-  const timeStr = new Date().toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
-
-  try {
-    await updateDoc(doc(db, "fix_report", woId), {
-      status: "acknowledged", // รับทราบแล้ว
-      acknowledged_by: {
-        docId: currentUser.docId || "",
-        line_user_id: currentUser.line_user_id || currentUser.id || "",
-        name: currentUser.name || "ช่างซ่อมบำรุง"
-      },
-      acknowledged_time_str: timeStr,
-      acknowledged_at: serverTimestamp(),
-      updated_at: serverTimestamp(),
-      comments: arrayUnion({
-        by_name: currentUser.name || "ช่างซ่อมบำรุง",
-        by_role: "FIXER",
-        message: "กดรับทราบงานซ่อม (รับทราบแล้ว)",
-        time_str: timeStr
-      })
-    });
-
-    await insertAuditLog("ACK_FIX_ORDER", `ช่าง ${currentUser.name} กดรับทราบงานซ่อม ${woId} (รับทราบแล้ว)`, currentUser);
-
-    Swal.fire({
-      icon: "success",
-      title: "รับทราบแล้ว!",
-      text: `บันทึกสถานะ "รับทราบแล้ว" สำหรับใบงาน ${woId} เรียบร้อย`,
-      timer: 1500,
-      showConfirmButton: false
-    });
-
-    await loadFixerJobs();
-  } catch (error) {
-    console.error("❌ กดรับทราบงานล้มเหลว:", error);
-    Swal.fire("เกิดข้อผิดพลาด", error.message, "error");
-  }
-};
 
 // ============================================================================
 // 6. แจ้งว่าซ่อมเสร็จแล้ว (แนบรูปถ่ายหลังซ่อม 1 ใบ -> เปลี่ยนสถานะเป็น done)
@@ -472,7 +414,6 @@ window.openFixerDoneModal = function (woId) {
   document.getElementById("doneModalDetail").textContent = report.detail || "-";
   document.getElementById("doneProofImage").value = "";
   document.getElementById("donePreviewBox").innerHTML = "";
-  document.getElementById("doneNoteInput").value = "";
   document.getElementById("btnConfirmFixerDone").disabled = true;
 
   bootstrap.Modal.getOrCreateInstance(document.getElementById("modalFixerDone")).show();
@@ -482,7 +423,6 @@ async function handleConfirmFixerDone(event) {
   event.preventDefault();
 
   const woId = document.getElementById("doneWorkWoId").value;
-  const noteText = document.getElementById("doneNoteInput").value.trim() || "ดำเนินการซ่อมแซมเรียบร้อยแล้ว";
   const report = allFixReports.find((r) => r.wo_id === woId);
 
   if (!report || !doneSelectedFile) {
@@ -514,23 +454,22 @@ async function handleConfirmFixerDone(event) {
     }
 
     const timeStr = new Date().toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
-    const commentText = `[ซ่อมเสร็จแล้ว] ${noteText}`;
+    const fixerName = currentUser.name || "ช่างซ่อมบำรุง";
 
     await updateDoc(doc(db, "fix_report", woId), {
       status: "done", // ซ่อมเสร็จแล้ว
-      fixer_note: noteText,
       fixer_images: gasResult.files,
       completed_by: {
         docId: currentUser.docId || "",
         line_user_id: currentUser.line_user_id || currentUser.id || "",
-        name: currentUser.name || "ช่างซ่อมบำรุง"
+        name: fixerName
       },
       completed_at: serverTimestamp(),
       updated_at: serverTimestamp(),
       comments: arrayUnion({
-        by_name: currentUser.name || "ช่างซ่อมบำรุง",
+        by_name: fixerName,
         by_role: "FIXER",
-        message: commentText,
+        message: "แจ้งว่าซ่อมเสร็จแล้ว (แนบรูปถ่ายหลังซ่อมเรียบร้อย)",
         time_str: timeStr
       })
     });
@@ -544,8 +483,8 @@ async function handleConfirmFixerDone(event) {
         heroImageUrl: getDriveImageUrl(gasResult.files[0]),
         lines: [
           { text: `📍 สถานที่: ${report.location}`, bold: true },
-          { text: `🔧 ผู้ซ่อม: ${currentUser.name || "ช่างซ่อมบำรุง"}` },
-          { text: `📝 รายละเอียด: ${noteText}` }
+          { text: `🔧 ผู้ซ่อม: ${fixerName}` },
+          { text: `📝 อาการที่แจ้ง: ${report.detail}` }
         ],
         buttons: [
           { label: "ดูรายการแจ้งซ่อม", uri: `${PUBLIC_BASE_URL}/fix-report.html`, style: "primary", color: "#198754" }
@@ -554,7 +493,7 @@ async function handleConfirmFixerDone(event) {
       await sendLinePush(report.line_user_id, [doneCard]);
     }
 
-    await insertAuditLog("FIXER_DONE_WORK", `ช่างแจ้งซ่อมเสร็จแล้ว ใบงาน ${woId}: ${noteText}`, currentUser);
+    await insertAuditLog("FIXER_DONE_WORK", `ช่างแจ้งซ่อมเสร็จแล้ว ใบงาน ${woId} สถานที่: ${report.location}`, currentUser);
 
     bootstrap.Modal.getInstance(document.getElementById("modalFixerDone"))?.hide();
 
@@ -593,34 +532,33 @@ window.openFixerEscalateModal = function (woId) {
 };
 
 // ค้นหาหัวหน้าอาคารสถานที่จาก Collection 'committees'
-async function findBuildingHeadsFromDB() {
+async function findBuildingHeads() {
+  const validTargets = BUILDING_HEAD_NAMES
+    .map((name) => String(name || "").trim().replace(/\s+/g, " "))
+    .filter((name) => name.length > 0);
+
+  if (validTargets.length === 0) return [];
+
   const snap = await getDocs(collection(db, "committees"));
-  const heads = [];
+  const matched = [];
 
   snap.forEach((docSnap) => {
     const d = docSnap.data();
-    const posText = String(d.pos || d.position || "").trim();
-    const role = String(d.role || "").toLowerCase();
-    const perms = Array.isArray(d.general_permission) ? d.general_permission : [];
+    const fullName = (d.name || d.comm_name || "").trim().replace(/\s+/g, " ");
+    if (!fullName) return;
 
-    // ตรวจสอบจากตำแหน่ง "หัวหน้าอาคารสถานที่" หรือสิทธิ์ผู้ดูแลงานซ่อม (kbsFixAdmin)
-    const isBuildingHead =
-      posText.includes("หัวหน้าอาคารสถานที่") ||
-      posText.includes("หัวหน้างานอาคารสถานที่") ||
-      perms.includes("kbsFixAdmin") ||
-      role === "admin";
-
-    if (isBuildingHead && d.line_user_id) {
-      heads.push({
+    const isTarget = validTargets.some((target) => fullName.includes(target));
+    if (isTarget) {
+      matched.push({
         docId: docSnap.id,
-        line_user_id: d.line_user_id,
-        name: d.name || d.comm_name || "หัวหน้าอาคารสถานที่",
-        pos: posText || "หัวหน้าอาคารสถานที่"
+        line_user_id: d.line_user_id || "",
+        name: fullName,
+        pos: d.pos || d.position || "หัวหน้าอาคารสถานที่"
       });
     }
   });
 
-  return heads;
+  return matched;
 }
 
 async function handleConfirmFixerEscalate(event) {
@@ -660,8 +598,8 @@ async function handleConfirmFixerEscalate(event) {
       }
     }
 
-    const buildingHeads = await findBuildingHeadsFromDB();
-    const headNames = buildingHeads.map((h) => h.name).join(", ") || "หัวหน้าอาคารสถานที่";
+    const buildingHeads = await findBuildingHeads();
+    const headNames = buildingHeads.map((h) => h.name).join(", ") || BUILDING_HEAD_NAMES.join(", ");
     const timeStr = new Date().toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
     const commentText = `[ซ่อมไม่ได้ - ส่งต่อหัวหน้าอาคารสถานที่] ${reasonText}`;
 
@@ -822,7 +760,7 @@ function escapeHtml(str) {
 }
 
 // ============================================================================
-// 9. INITIALIZATION (รองรับการเปิดลิงก์ ?wo_id=...&ack=1 จาก LINE)
+// 9. INITIALIZATION (เปิดหน้าต่างทำงานอัตโนมัติตามปุ่มที่กดมาจาก LINE)
 // ============================================================================
 async function initializeFixerPage() {
   if (!initFixerAuth()) return;
@@ -832,29 +770,32 @@ async function initializeFixerPage() {
 
   await loadFixerJobs();
 
-  // หากกดปุ่ม "กดรับทราบงานซ่อม" มาจากแชท LINE (?wo_id=...&ack=1)
   const urlParams = new URLSearchParams(window.location.search);
   const targetWoId = urlParams.get("wo_id");
-  const isAckIntent = urlParams.get("ack") === "1";
+  const action = urlParams.get("action");
 
   if (targetWoId) {
     window.history.replaceState({}, document.title, window.location.pathname);
 
     const targetJob = allFixReports.find((r) => r.wo_id === targetWoId);
-    if (targetJob && isAckIntent && (targetJob.status === "assigned" || targetJob.status === "pending")) {
-      const confirmRes = await Swal.fire({
-        icon: "question",
-        title: `รับทราบงานซ่อม ${targetWoId}?`,
-        html: `สถานที่: <strong>${escapeHtml(targetJob.location)}</strong><br>อาการ: ${escapeHtml(targetJob.detail)}`,
-        showCancelButton: true,
-        confirmButtonText: "✅ ยืนยันรับทราบแล้ว",
-        cancelButtonText: "ดูรายการก่อน",
+    if (!targetJob) return;
+
+    if (targetJob.status === "done" || targetJob.status === "escalated") {
+      Swal.fire({
+        icon: "info",
+        title: `ใบงาน ${targetWoId} ดำเนินการแล้ว`,
+        text: targetJob.status === "done"
+          ? "รายการนี้ถูกบันทึกว่าซ่อมเสร็จแล้ว"
+          : "รายการนี้ถูกส่งต่อให้หัวหน้าอาคารสถานที่แล้ว",
         confirmButtonColor: "#0d233a"
       });
+      return;
+    }
 
-      if (confirmRes.isConfirmed) {
-        await window.acknowledgeFixOrder(targetWoId);
-      }
+    if (action === "done") {
+      window.openFixerDoneModal(targetWoId);
+    } else if (action === "escalate") {
+      window.openFixerEscalateModal(targetWoId);
     }
   }
 }
