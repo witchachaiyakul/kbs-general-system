@@ -218,13 +218,13 @@ export async function generateWorkOrderId() {
 
     const newWoId = await runTransaction(db, async (transaction) => {
         const counterSnap = await transaction.get(counterRef);
-        let prefix = "WO";
+        let prefix = "บท.ซ.";
         let year = currentThaiYear;
         let nextCount = 1;
 
         if (counterSnap.exists()) {
             const data = counterSnap.data();
-            prefix = data.prefix || "WO";
+            prefix = data.prefix || "บท.ซ.";
             // หากยังเป็นปี พ.ศ. เดิม ให้นับต่อ (+1) ถ้าขึ้นปีใหม่ให้เริ่ม 1 ใหม่
             if (data.year === currentThaiYear) {
                 nextCount = (Number(data.count) || 0) + 1;
@@ -239,7 +239,8 @@ export async function generateWorkOrderId() {
         }, { merge: true });
 
         const paddedNumber = String(nextCount).padStart(4, "0");
-        return `${prefix}-${year}-${paddedNumber}`;
+        const shortYear = String(year).slice(-2); // ตัดเอา 2 ตัวท้าย เช่น 2569 -> "69"
+        return `${prefix}${paddedNumber}/${shortYear}`;
     });
 
     return newWoId;

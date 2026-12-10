@@ -481,7 +481,7 @@ async function handleSaveWorkOrder(event) {
       });
     }
 
-    await updateDoc(doc(db, "fix_report", woId), updatePayload);
+    await updateDoc(doc(db, "fix_report", report.id), updatePayload);
 
     // แจ้งเตือนผ่าน line.js หากมีการมอบหมายผู้รับผิดชอบใหม่ (ใช้ URL เว็บจริงเสมอ)
     if (assignedObj?.line_user_id) {

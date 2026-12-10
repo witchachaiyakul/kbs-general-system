@@ -626,7 +626,7 @@ async function handleConfirmFixerEscalate(event) {
       updatePayload.fixer_images = uploadedFiles;
     }
 
-    await updateDoc(doc(db, "fix_report", woId), updatePayload);
+    await updateDoc(doc(db, "fix_report", report.id), updatePayload);
 
     // ส่งแจ้งเตือนผ่าน LINE ไปยังหัวหน้าอาคารสถานที่
     const headLineIds = buildingHeads.map((h) => h.line_user_id).filter(Boolean);

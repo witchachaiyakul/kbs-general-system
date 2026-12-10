@@ -235,7 +235,8 @@ async function handleSubmitFixReport(event) {
       updated_at: serverTimestamp()
     };
 
-    await setDoc(doc(db, "fix_report", woId), reportData);
+    const safeDocId = woId.replace(/\//g, "-"); // ได้เป็น "บท.ซ.0034-69"
+    await setDoc(doc(db, "fix_report", safeDocId), reportData);
 
 // 4. สร้างเนื้อหาแจ้งเตือน LINE พร้อมปุ่ม "ซ่อมเสร็จแล้ว" และ "ซ่อมไม่ได้"
     const fixerLineIds = assignedFixers.map((f) => f.line_user_id).filter(Boolean);
